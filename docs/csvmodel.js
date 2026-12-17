@@ -9,9 +9,10 @@
   var FIELDS = [
     ["Type", "type"], ["Default", "default"], ["Min", "min"], ["Max", "max"], ["Step", "step"],
     ["Choices", "choices"], ["Label", "label"], ["Description", "description"], ["Order", "order"],
-    ["ApplyOn", "applyOn"], ["Category", "category"],
+    ["ApplyOn", "applyOn"], ["Category", "category"], ["Scope", "scope"], ["Slider", "slider"],
   ];
   var V2_ONLY = { category: true };
+  var V3_ONLY = { scope: true, slider: true };
   var NUMERIC_ONLY = { min: true, max: true, step: true };
   var KEY_RE = /^[A-Za-z0-9_]+$/;
   var INT_RE = /^-?\d+$/;
@@ -20,7 +21,7 @@
   function emptySetting() {
     return {
       key: "", type: "Float", default: "", min: "", max: "", step: "", choices: "",
-      label: "", description: "", order: "", applyOn: "", category: "",
+      label: "", description: "", order: "", applyOn: "", category: "", scope: "Server", slider: true,
     };
   }
 
@@ -75,10 +76,11 @@
     rows.forEach(function (r) {
       if (r[0] === "Mod.FormatVersion") version = r.length > 1 ? r[1] : "";
     });
-    if (version !== "1" && version !== "2") {
-      model.warnings.push("Mod.FormatVersion is " + version + "; it will be saved as 1 or 2.");
+    if (version !== "1" && version !== "2" && version !== "3") {
+      model.warnings.push("Mod.FormatVersion is " + version + "; it will be saved as 1, 2 or 3.");
     }
-    var v2 = version === "2";
+    var v3 = version === "3";
+    var v2 = version === "2" || v3;
     var byKey = {};
     var fieldOf = {};
     FIELDS.forEach(function (f) { fieldOf[f[0]] = f[1]; });
@@ -108,13 +110,28 @@
         model.extra.push([fullKey, value]);
         model.warnings.push(fullKey + " is ignored in format 1; kept as is.");
         return;
+      } else if (key && fieldOf[field] && V3_ONLY[fieldOf[field]] && !v3) {
+        model.extra.push([fullKey, value]);
+        model.warnings.push(fullKey + " is ignored in format " + version + "; kept as is.");
+        return;
       } else if (key && fieldOf[field]) {
         if (!byKey[key]) {
           byKey[key] = emptySetting();
           byKey[key].key = key;
           model.settings.push(byKey[key]);
         }
-        byKey[key][fieldOf[field]] = value;
+        var prop = fieldOf[field];
+        if (prop === "scope") {
+          var scope = value.trim().toLowerCase();
+          byKey[key].scope = scope === "player" ? "Player" : "Server";
+          if (scope !== "player" && scope !== "server") {
+            model.warnings.push(fullKey + " is " + value + "; read as Server.");
+          }
+        } else if (prop === "slider") {
+          byKey[key].slider = value.trim().toLowerCase() !== "false";
+        } else {
+          byKey[key][prop] = value;
+        }
         return;
       }
       model.extra.push([fullKey, value]);
@@ -127,8 +144,13 @@
     return value == null || String(value).trim() === "";
   }
 
-  // "2" only when a format 2 field is used, so a table without them still loads in older managers.
+  // "3" only when a Player setting or a numeric setting without slider is used, "2" only when a format 2 field
+  // is used, so a table without them still loads in older managers.
   function formatVersion(model) {
+    var v3 = model.settings.some(function (s) {
+      return s.scope === "Player" || (s.slider === false && (s.type === "Int" || s.type === "Float"));
+    });
+    if (v3) return "3";
     if (!blank(model.description) || !blank(model.summary)) return "2";
     if (describedCategories(model).length) return "2";
     return model.settings.some(function (s) { return !blank(s.category); }) ? "2" : "1";
@@ -157,6 +179,8 @@
         if (NUMERIC_ONLY[prop] && !numeric) return;
         if (prop === "choices" && s.type !== "Choice") return;
         if (V2_ONLY[prop] && blank(s[prop])) return;
+        if (prop === "scope") { if (s.scope === "Player") rows.push([s.key + ".Scope", "Player"]); return; }
+        if (prop === "slider") { if (numeric && s.slider === false) rows.push([s.key + ".Slider", "false"]); return; }
         if (s[prop] === "" || s[prop] == null) return;
         rows.push([s.key + "." + f[0], s[prop]]);
       });

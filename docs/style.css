@@ -157,6 +157,7 @@ pre {
 .preview .preview-head + .panel-order { margin-top: 0; }
 .preview pre + .preview-head { margin-top: 12px; }
 .panel-order .header { list-style: none; margin: 6px 0 2px -20px; font-weight: 600; }
+.panel-order li.player { color: var(--accent, inherit); }
 @media (max-width: 900px) { .preview { position: static; } pre, .panel-order { max-height: 50vh; } }
 
 .drop {

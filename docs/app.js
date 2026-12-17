@@ -70,6 +70,14 @@
     return node;
   }
 
+  function sliderField(index, checked) {
+    var box = el("input", { type: "checkbox" });
+    box.checked = checked;
+    box.dataset.prop = "slider";
+    box.addEventListener("change", function () { onEdit(index, "slider", box.checked); });
+    return el("label", { className: "field f-slider" }, [el("span", { text: "Slider" }), box]);
+  }
+
   function categoryInput(value) {
     var node = input(value, "none");
     node.setAttribute("list", "categories");
@@ -84,7 +92,13 @@
         list.appendChild(el("li", { className: "header", text: r.header }));
       } else {
         var s = model.settings[r.setting];
-        list.appendChild(el("li", { text: s.label || s.key }));
+        var item = el("li", { text: s.label || s.key });
+        if (s.scope === "Player") {
+          item.className = "player";
+          item.title = "Your setting: applies only to you";
+          item.textContent = "● " + (s.label || s.key);
+        }
+        list.appendChild(item);
       }
     });
     var options = $("categories");
@@ -151,6 +165,8 @@
           field(i, "applyOn", "Apply on", select([["", "—"], "Live", "WorldReload"], s.applyOn)),
           field(i, "description", "Description", input(s.description)),
           field(i, "category", "Category", categoryInput(s.category)),
+          field(i, "scope", "Scope", select(["Server", "Player"], s.scope)),
+          numeric ? sliderField(i, s.slider !== false) : null,
         ]),
       ]);
       list.appendChild(card);

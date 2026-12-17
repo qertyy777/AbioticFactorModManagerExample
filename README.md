@@ -1,6 +1,6 @@
 # Adding settings to your mod with ConfigurationManager
 
-[Русская версия](README.ru.md)
+[Русская версия](AUTHORING.ru.md)
 
 ConfigurationManager gives Abiotic Factor mods an in-game settings panel. You describe your settings in a String
 Table, read them with a small function library you copy into your mod, and optionally let the manager apply them
@@ -13,8 +13,10 @@ places or uses) that read the values; a mod whose code runs only in hooks does n
 
 A complete working example is the `CMExampleModAbr9y` mod in this repository (`Examples/CMExampleModAbr9y`). It has
 one real setting, `Speed`, which changes the speed of the facility trams, and three demo settings (`TBool`, `TInt`,
-`TChoice`) that only show the other types. Its table (`Examples/ST_ModSettings_CMExample.csv`) uses format 2: a
-summary, a briefing and two categories with descriptions.
+`TChoice`) that only show the other types, plus a player setting `Notify` (a player hook writes to chat when it is on);
+its table (`Examples/ST_ModSettings_CMExample.csv`) uses format 3 with a briefing and two categories, and `Speed` has
+no slider (`Speed.Slider,false`). On mod.io the example lists the manager
+as a dependency, so the manager is installed together with it; for your mod this is up to you.
 
 ![ModSettings folder of the example mod](images/01-modsettings-folder.png)
 
@@ -55,7 +57,7 @@ Speed.Order,10
 
 | Key | Value | Required |
 |---|---|---|
-| `Mod.FormatVersion` | `1`, or `2` for the format 2 fields (see below) | yes |
+| `Mod.FormatVersion` | `1`; `2` for categories and a briefing; `3` for player settings and Slider (see below) | yes |
 | `Mod.DisplayName` | mod name shown in the panel | no (defaults to the plugin name) |
 | `<Key>.Type` | `Bool` / `Int` / `Float` / `Choice` | yes |
 | `<Key>.Default` | Bool: `true`/`false` (or `1`/`0`); Int/Float: a number; Choice: option index from `0` | yes |
@@ -66,16 +68,21 @@ Speed.Order,10
 | `<Key>.Choices` | options separated by `;`, e.g. `Low;Medium;High` | for Choice |
 | `<Key>.Order` | position in the panel (ascending) | no |
 | `<Key>.ApplyOn` | `Live` (default) or `WorldReload` | no |
-| `Mod.Description` | mod briefing, shown by the **?** button (format 2 only) | no |
-| `<Key>.Category` | category header the setting is listed under (format 2 only) | no |
-| `Mod.Summary` | one short line under the mod name (format 2 only) | no |
-| `Category.<category>.Description` | short line under a category header (format 2 only) | no |
+| `Mod.Description` | mod briefing, shown by the **?** button (formats 2 and 3) | no |
+| `<Key>.Category` | category header the setting is listed under (formats 2 and 3) | no |
+| `Mod.Summary` | one short line under the mod name (formats 2 and 3) | no |
+| `Category.<category>.Description` | short line under a category header (formats 2 and 3) | no |
+| `<Key>.Scope` | `Server` (default) or `Player` (format 3 only) | no |
+| `<Key>.Slider` | `true` (default) or `false`, Int/Float only (format 3 only) | no |
+
+You don't have to write the CSV by hand: the [ModSettings generator](https://qertyy777.github.io/AbioticFactorModManagerExample/)
+opens, checks and writes it, and picks the format version for you.
 
 Rules:
 - `<Key>` uses Latin letters, digits and `_` only.
 - A broken setting (unknown type, missing `Label`, `Min > Max`, a `Choice` without options and so on) is skipped
   silently; the other settings work.
-- If `Mod.FormatVersion` is not `1` or `2`, the whole table is skipped, and a mod without valid settings gets no
+- If `Mod.FormatVersion` is not `1`, `2` or `3`, the whole table is skipped, and a mod without valid settings gets no
   button in the panel.
 - Values entered in the panel are clamped to `Min`/`Max` and snapped to `Step`.
 - `ApplyOn = WorldReload` currently only adds the note "takes effect after the world is reloaded" in the panel. The
@@ -88,14 +95,16 @@ Set `Mod.FormatVersion` to `2` to use these optional fields. Everything from for
 ```csv
 Mod.FormatVersion,2
 Mod.Summary,Faster facility trams.
-Mod.Description,"Trams move faster.\nThe speed applies right after Apply."
+Mod.Description,"Trams move faster.
+The speed applies right after Apply."
 Category.Trams.Description,How the facility trams move.
 Speed.Category,Trams
 ```
 
 - **Summary.** `Mod.Summary` is one short line shown under your mod's name in the panel.
 - **Briefing.** With `Mod.Description` the panel shows a **?** button next to your mod's name; it opens a window with
-  the text. `\n` starts a new line. Without a description (or with only spaces) there is no button.
+  the text. `
+` starts a new line. Without a description (or with only spaces) there is no button.
 - **Categories.** Settings with the same `Category` are listed under one header. Settings without a category come
   first, without a header. Categories are ordered by the smallest `Order` of their settings; inside a category the
   settings follow `Order`. If no setting has a category, the list looks exactly as in format 1.
@@ -108,6 +117,85 @@ Speed.Category,Trams
 - A manager released before format 2 skips a format 2 table entirely, so your mod shows no settings there. Players
   get the new manager from mod.io automatically; a dedicated server that installs mods by hand (`-SideloadMods`)
   needs the manager updated too. If you don't need these fields, stay on format 1.
+
+### Format 3: player settings and Slider
+
+Set `Mod.FormatVersion` to `3` to use `Scope` and `Slider`. Format 3 is format 2 plus these two fields: everything
+from formats 1 and 2 (including the briefing and categories) works the same. In a format 1 or 2 table `Scope` and
+`Slider` are ignored.
+
+```csv
+Mod.FormatVersion,3
+Notify.Type,Bool
+Notify.Default,true
+Notify.Label,Show notifications
+Notify.Scope,Player
+Speed.Type,Float
+Speed.Default,1.0
+Speed.Min,0.5
+Speed.Max,3.0
+Speed.Label,Tram speed
+Speed.Slider,false
+```
+
+**Scope.** `<Key>.Scope` is `Server` or `Player` (case does not matter).
+- `Server` is the default: the field is missing, or has any other value, or the table is format 1 or 2. This is the
+  usual setting of the world: one value for everyone, changed by the host, an admin, or everyone when **Allow clients
+  to change settings** is on.
+- `Player` is a setting of one player: every player has their own value and changes it themselves, with no rights
+  needed (see [Who can change settings](#who-can-change-settings)). In the panel such a setting stands in the mod's
+  list at its place and has a small head icon with the hint *Your setting: applies only to you*. One **Apply**
+  applies both kinds.
+- `Scope` is set per setting, not for a whole mod or category.
+
+**Slider.** `<Key>.Slider` is `true` (default) or `false` (case does not matter) and works for `Int` and `Float`. With
+`false` the panel shows only the number field, without the slider. `Min` and `Max` stay required and still clamp the
+value; `Step` still snaps the typed number. RESET and the view-only mode work as before. For other types the field is
+ignored.
+
+**Reading values.**
+- A `Server` setting is read with `CM_Reader`, as before: it does not change.
+- A `Player` setting is read with `CM_PlayerReader`: copy the `CM_PlayerReader` asset from the example
+  (`Content/ModSettings/CM_PlayerReader`) into your mod and compile it. Like `CM_Reader` it uses only engine nodes and
+  does not depend on the manager.
+
+  | Function | Returns |
+  |---|---|
+  | `CM_GetPlayerFloat(Mod, Key, Player)` | Float |
+  | `CM_GetPlayerInt(Mod, Key, Player)` | Int |
+  | `CM_GetPlayerBool(Mod, Key, Player)` | Bool |
+  | `CM_GetPlayerChoice(Mod, Key, Player)` | option index (Int) |
+  | `CM_GetPlayerRevision(Player)` | revision of the player's values; `-1` means no values |
+
+  `Player` is an Actor: a player controller or a pawn (the controller is taken from it). **Leave it empty to read the
+  local player's value.** On a client only the local player's values exist; on the server you can pass any player.
+- The wrong reader returns `<Key>.Default` from your table: `CM_Reader` for a `Player` key, and `CM_PlayerReader` for
+  a `Server` key. The same happens without the manager or while no terminal is in the world.
+
+**Player hooks.** Put `ActorComponent` Blueprints in `/<mod id>/ModSettings/PlayerHooks/` (no subfolders; the setup and
+the rules are as for hooks in Step 4). The manager creates them for every player, on the server and on that player's
+own machine, when the player's settings appear (the player joins, or the terminal appears) and after every Apply of
+that player's values (old hooks are removed, new ones are created). A hook finds its player with `Get Owner` (it is
+the player's controller) and reads values with `CM_PlayerReader(Mod, Key, Get Owner)`. Here, unlike server hooks,
+using `Get Owner` is intended, but cast it only to engine classes (such as `PlayerController`), never to a manager
+class.
+
+**Storage.** Player values are stored in the world together with the terminal's values, and every player has their
+own in each world. They survive the player leaving and rejoining, saving and reloading the world, a server restart
+and packing the terminal into an item. A new player gets `<Key>.Default`. Only values that differ from `Default` are
+stored.
+- Moving a key from `Server` to `Player` (or back) does **not** migrate anything: the old values are ignored and
+  everyone starts from `Default`. Warn your players if you do this.
+- If a mod is disabled, its players' values are lost the next time the manager saves; when you enable it again,
+  everyone starts from `Default`.
+- The manager keeps the values of at most 32 players per world; when there are more, the player who changed their
+  settings longest ago is dropped (to `Default`).
+- With no terminal in the world there are no player values (like server values): everything reads `Default`.
+
+**Old managers.** A manager released before format 3 skips a format 3 table entirely, with the reason `unsupported
+FormatVersion`, so your mod shows no settings there. Players get the new manager from mod.io automatically; a dedicated
+server that installs mods by hand (`-SideloadMods`) needs the manager updated too. If you need neither `Scope` nor
+`Slider`, stay on format 1 or 2.
 
 ## Step 2. Copy the reader
 
@@ -190,7 +278,15 @@ Rules:
   game's admin login.
 - **Other players** — only when **Allow clients to change settings** is on. This is the manager's own setting: it is
   in the panel under **Configuration Manager**, off by default, and only the host or an admin can change it.
-- A player without rights cannot open the panel; nothing is shown when they use the terminal.
+- **Player settings** (`Scope = Player`, format 3) — every player changes their own, without any rights and even when
+  **Allow clients to change settings** is off. The rules above are only about server settings. **Apply** is enabled
+  for a player without rights if they have at least one player setting in any mod, and it changes only their own
+  values; server settings stay locked.
+- A player without rights still opens the panel, read-only: they see the current values, but the value controls,
+  RESET buttons and **Apply** are disabled, and the panel says *View only: only the host or an admin can change
+  settings.* (for a mod with player settings: *You can change only your settings.*) The server rejects their changes to
+  server settings anyway.
+- **Allow clients to change settings** itself is locked in the panel for everyone except the host and admins.
 
 ## Checking your mod
 
